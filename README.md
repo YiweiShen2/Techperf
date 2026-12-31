@@ -8,7 +8,7 @@ A Fabric mod for Minecraft 26.4.1 that makes mob farms and other technical build
 
 ## Install
 
-Put `techperf-<version>.jar` in the server's `mods` folder. Needs Fabric Loader 0.16 or newer. The first start with new mods takes a few seconds longer.
+Download the jar from [`downloads`](downloads) and put it in the server's `mods` folder. Needs Fabric Loader 0.16 or newer. The first start with new mods takes a few seconds longer.
 
 ## Commands
 
