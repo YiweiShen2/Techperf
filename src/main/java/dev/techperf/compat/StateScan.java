@@ -540,7 +540,6 @@ public final class StateScan {
                 if (m.name.equals("<clinit>") || (m.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0 || !runtime.contains(id(c.name, m))) continue;
                 // Nobody may wait while holding a lock an earlier dimension could want, so wait before taking it.
                 boolean sync = (m.access & Opcodes.ACC_SYNCHRONIZED) != 0;
-                if (sync && c.mixin()) problem(c, "locks itself in " + c.name + "." + m.name);
                 boolean g = sync || wholeClasses.contains(c.name) || guardAlso.contains(id(c.name, m)) || locks(m);
                 if (!g) for (AbstractInsnNode i : m.instructions) if (i instanceof FieldInsnNode f && touches(f)) { g = true; break; }
                 if (g) guards.computeIfAbsent(c.name, k -> new HashSet<>()).add(m.name + m.desc);
@@ -570,6 +569,73 @@ public final class StateScan {
         return w.toByteArray();
     }
 
+    private static final String SHARED = "/collective_common_fabric/";
+    /** The class with a wait right before each use of one of Collective's shared tables, or null if it uses none. */
+    static byte[] guardCollective(byte[] cls, String mod) {
+        boolean[] any = {false};
+        ClassReader r = new ClassReader(cls);
+        if (r.getClassName().endsWith(SHARED + PLACED) && onlyPerKey(r)) return lockedMaps(r);
+        org.objectweb.asm.ClassWriter w = new org.objectweb.asm.ClassWriter(r, 0);
+        r.accept(new org.objectweb.asm.ClassVisitor(Opcodes.ASM9, w) {
+            @Override public org.objectweb.asm.MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
+                org.objectweb.asm.MethodVisitor v = super.visitMethod(access, name, desc, sig, ex);
+                return name.equals("<clinit>") ? v : new org.objectweb.asm.MethodVisitor(Opcodes.ASM9, v) {
+                    boolean here;
+                    @Override public void visitFieldInsn(int op, String owner, String field, String d) {
+                        int at = owner.indexOf(SHARED);
+                        if ((op == Opcodes.GETSTATIC || op == Opcodes.PUTSTATIC) && at > 0 && Reviewed.COLLECTIVE_FIELDS.contains(owner.substring(at + SHARED.length()) + "." + field)) {
+                            here = any[0] = true;
+                            super.visitLdcInsn(mod);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "dev/techperf/dim/ModTurn", "take", "(Ljava/lang/String;)V", false);
+                        }
+                        super.visitFieldInsn(op, owner, field, d);
+                    }
+                    @Override public void visitMaxs(int stack, int locals) { super.visitMaxs(here ? stack + 1 : stack, locals); }
+                };
+            }
+        }, 0);
+        return any[0] ? w.toByteArray() : null;
+    }
+
+    /**
+     * Collective's placed-block tracking. Its two weak maps have one entry per level and it only ever asks for the entry of
+     * the level that is ticking, so maps that lock themselves are enough. It asks every tick, even with nothing to track,
+     * so a wait here would keep the levels in order all the time.
+     */
+    private static final String PLACED = "features/PlayerPlacedBlocksFeature", WEAK = "java/util/WeakHashMap", LOCKED_MAP = "dev/techperf/dim/ModGuards$SyncWeakHashMap";
+    private static final Set<String> PER_KEY = Set.of("<init>", "get", "put", "remove", "containsKey", "computeIfAbsent");
+
+    private static boolean onlyPerKey(ClassReader r) {
+        boolean[] ok = {true};
+        r.accept(new org.objectweb.asm.ClassVisitor(Opcodes.ASM9) {
+            @Override public org.objectweb.asm.MethodVisitor visitMethod(int a, String n, String d, String s, String[] e) {
+                return new org.objectweb.asm.MethodVisitor(Opcodes.ASM9) {
+                    @Override public void visitTypeInsn(int op, String type) { if (type.equals(WEAK) && !n.equals("<clinit>")) ok[0] = false; }
+                    @Override public void visitMethodInsn(int op, String owner, String name, String desc, boolean itf) { if (owner.equals(WEAK) && !PER_KEY.contains(name)) ok[0] = false; }
+                    @Override public void visitFieldInsn(int op, String owner, String f, String t) {
+                        // Seen as anything but a WeakHashMap, or stored again after start-up, the map could be used in other ways.
+                        if (Reviewed.COLLECTIVE_FIELDS.contains(PLACED + "." + f) && (!t.equals("L" + WEAK + ";") || op == Opcodes.PUTSTATIC && !n.equals("<clinit>"))) ok[0] = false;
+                    }
+                };
+            }
+        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return ok[0];
+    }
+
+    private static byte[] lockedMaps(ClassReader r) {
+        org.objectweb.asm.ClassWriter w = new org.objectweb.asm.ClassWriter(r, 0);
+        r.accept(new org.objectweb.asm.ClassVisitor(Opcodes.ASM9, w) {
+            @Override public org.objectweb.asm.MethodVisitor visitMethod(int a, String n, String d, String s, String[] e) {
+                org.objectweb.asm.MethodVisitor v = super.visitMethod(a, n, d, s, e);
+                return !n.equals("<clinit>") ? v : new org.objectweb.asm.MethodVisitor(Opcodes.ASM9, v) {
+                    @Override public void visitTypeInsn(int op, String type) { super.visitTypeInsn(op, op == Opcodes.NEW && type.equals(WEAK) ? LOCKED_MAP : type); }
+                    @Override public void visitMethodInsn(int op, String owner, String name, String desc, boolean itf) { super.visitMethodInsn(op, name.equals("<init>") && owner.equals(WEAK) ? LOCKED_MAP : owner, name, desc, itf); }
+                };
+            }
+        }, 0);
+        return w.toByteArray();
+    }
+
     private static org.objectweb.asm.MethodVisitor waiting(org.objectweb.asm.MethodVisitor v, String mod) {
         return new org.objectweb.asm.MethodVisitor(Opcodes.ASM9, v) {
             @Override public void visitCode() {
@@ -589,7 +655,7 @@ public final class StateScan {
                 return new org.objectweb.asm.MethodVisitor(Opcodes.ASM9) {
                     String last;
                     @Override public void visitLdcInsn(Object o) { last = o instanceof String t ? t : null; }
-                    @Override public void visitMethodInsn(int op, String owner, String name, String desc, boolean itf) { if (owner.equals("dev/techperf/dim/ModTurn")) mod[0] = last; }
+                    @Override public void visitMethodInsn(int op, String owner, String name, String desc, boolean itf) { if (owner.equals("dev/techperf/dim/ModTurn")) mod[0] = last; if (owner.equals(LOCKED_MAP) && mod[0].equals("?")) mod[0] = "collective"; }
                 };
             }
         }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
@@ -611,6 +677,7 @@ public final class StateScan {
                         boolean st = (access & Opcodes.ACC_STATIC) != 0;
                         String inner = "techperf$locked$" + name;
                         org.objectweb.asm.MethodVisitor o = super.visitMethod(access & ~(Opcodes.ACC_SYNCHRONIZED | Opcodes.ACC_VARARGS), name, desc, sig, ex);
+                        Runnable outer = () -> {
                         o.visitCode();
                         o.visitLdcInsn(c.mod);
                         o.visitMethodInsn(Opcodes.INVOKESTATIC, "dev/techperf/dim/ModTurn", "take", "(Ljava/lang/String;)V", false);
@@ -621,7 +688,15 @@ public final class StateScan {
                         o.visitInsn(Type.getReturnType(desc).getOpcode(Opcodes.IRETURN));
                         o.visitMaxs(Math.max(at, 2), at);
                         o.visitEnd();
-                        return super.visitMethod(access & ~(Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED | Opcodes.ACC_FINAL | Opcodes.ACC_BRIDGE) | Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC, inner, desc, null, ex);
+                        };
+                        org.objectweb.asm.MethodVisitor in = super.visitMethod(access & ~(Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED | Opcodes.ACC_FINAL | Opcodes.ACC_BRIDGE) | Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC, inner, desc, null, ex);
+                        if (!c.mixin()) { outer.run(); return in; }
+                        return new org.objectweb.asm.MethodVisitor(Opcodes.ASM9, in) {
+                            @Override public org.objectweb.asm.AnnotationVisitor visitAnnotation(String d, boolean v) { return o.visitAnnotation(d, v); }
+                            @Override public void visitAnnotableParameterCount(int n, boolean v) { o.visitAnnotableParameterCount(n, v); }
+                            @Override public org.objectweb.asm.AnnotationVisitor visitParameterAnnotation(int n, String d, boolean v) { return o.visitParameterAnnotation(n, d, v); }
+                            @Override public void visitCode() { outer.run(); super.visitCode(); }
+                        };
                     }
                     org.objectweb.asm.MethodVisitor v = super.visitMethod(access, name, desc, sig, ex);
                     return waiting(v, c.mod);

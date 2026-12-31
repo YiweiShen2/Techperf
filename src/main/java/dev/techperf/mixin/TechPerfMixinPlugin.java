@@ -54,7 +54,7 @@ public final class TechPerfMixinPlugin implements IMixinConfigPlugin {
         return cl.getResource("net/casual/arcade/events/threading/ThreadingStrategy.class") != null
                 && cl.getResource("net/casual/arcade/events/server/entity/EntityStopTrackingEvent.class") != null;
     }
-    @Override public void onLoad(String pkg) { ModCompat.init(); dev.techperf.compat.ModReading.early(); }
+    @Override public void onLoad(String pkg) { dev.techperf.TechPerfConfig.applyOptions(); ModCompat.init(); dev.techperf.compat.ModReading.early(); }
     @Override public String getRefMapperConfig() { return null; }
     @Override public void acceptTargets(Set<String> mine, Set<String> others) {}
     @Override public List<String> getMixins() { return null; }

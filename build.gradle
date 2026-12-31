@@ -1,5 +1,5 @@
 plugins { id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' }
-version = '0.8.0-w+26.4.1'
+version = '0.8.0-x+26.4.1'
 group = 'dev.techperf'
 base { archivesName = 'techperf' }
 repositories { maven { url = 'https://maven.fabricmc.net/' } }

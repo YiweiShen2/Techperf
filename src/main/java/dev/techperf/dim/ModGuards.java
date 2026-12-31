@@ -25,8 +25,8 @@ import net.minecraft.server.level.ServerPlayer;
  * Collective: per-level spawn queues in two WeakHashMaps that every level reads at the start of its tick. A get on a
  * WeakHashMap can modify it, so they are swapped for synchronized ones. It also keeps one server-wide stack of "who is
  * dropping loot right now"; mobs can die in two levels at once, so each thread gets its own stack. Its optional
- * features (placed-block tracking, spawn replacing, head and block entity caches) share plain maps, so levels tick in
- * order while a mod uses one of them.
+ * features (placed-block tracking, spawn replacing, head and block entity caches) share plain maps, whose users wait for
+ * their turn (ModReading.collective); without those waits levels tick in order while a mod uses one of them.
  * GCA: a server-wide list of planned actions that every level runs and edits at the end of its tick (auto-fish), and
  * plain maps for replacing fake players' tools and respawning them.
  * SMP PvP bot, and pvptraining, its later versions (2.0.0 and 2.2.0 reviewed): the bots think at the start of the server
@@ -84,6 +84,7 @@ public final class ModGuards {
                         swapWeakMap(e, "capturedDeathDrops");
                     }
                 }
+                if (!dev.techperf.compat.ModReading.takesTurns("collective")) {
                 String placed = root + "collective_common_fabric.features.PlayerPlacedBlocksFeature";
                 if (exists(placed))
                     collectiveTracksBlocks = MethodHandles.publicLookup().findStatic(Class.forName(placed), "isTrackingBlocks", MethodType.methodType(boolean.class));
@@ -92,6 +93,7 @@ public final class ModGuards {
                     collectiveHeads = Class.forName(flags).getField("shouldCachePlayerHeads");
                     collectiveSpawnRules = (Collection<?>) Class.forName(root + "collective_common_fabric.data.GlobalVariables").getField("globalSAMs").get(null);
                     collectiveCachedTypes = (Collection<?>) Class.forName(root + "collective_common_fabric.data.GlobalCaches").getField("serverSideBlockEntityTypes").get(null);
+                }
                 }
             } catch (Throwable t) { ok = false; problems.add("collective (" + t + ")"); }
         }
@@ -219,7 +221,8 @@ public final class ModGuards {
     }
 
     /** A WeakHashMap whose every operation holds its own lock. */
-    static final class SyncWeakHashMap<K, V> extends WeakHashMap<K, V> {
+    public static final class SyncWeakHashMap<K, V> extends WeakHashMap<K, V> {
+        public SyncWeakHashMap() {}
         @Override public synchronized V get(Object k) { return super.get(k); }
         @Override public synchronized V put(K k, V v) { return super.put(k, v); }
         @Override public synchronized V remove(Object k) { return super.remove(k); }

@@ -22,11 +22,40 @@ Download the jar from [`downloads`](downloads) and put it in the server's `mods`
 
 ## Mod compatibility
 
-For 0.8.0-w, 656 server mods for 26.4.1 were checked by reading their code, and 607 of them were started on test servers.
-
-- Dimension threads stay off with Cobweb and Anti-Xray, and pause with some Serilum mods.
+- 656 server mods for 26.4.1 were checked by reading their code, and 607 of them were started on test servers with 0.8.0-w.
+- 202 world generation mods were run on real worlds with 0.8.0-w or 0.8.0-x: biomes, terrain, structures, new dimensions and faster chunk generation.
+- When a mod shares data between dimensions, the dimensions take turns for that part and run side by side for the rest.
 - Mods with data pack functions in advancements or enchantments pause exact mode.
 - Geyser, LuckPerms and ViaVersion are not tested.
+
+### Turn off one feature
+
+If a mod clashes with one TechPerf feature, turn off only that one. Add its name to `config/techperf.properties` and restart the server:
+
+```properties
+noFreeSpace=true
+```
+
+Mod authors can do the same in their `fabric.mod.json`:
+
+```json
+"custom": {
+  "techperf:options": {
+    "noFreeSpace": true
+  }
+}
+```
+
+A startup flag such as `-Dtechperf.noFreeSpace=false` wins over the file, and the file wins over other mods. The server log lists what was turned off. Some names to try first:
+
+| Name | What it turns off |
+| --- | --- |
+| `noFreeSpace` | Shortcut for mobs and items moving through open space |
+| `noPushIndex` | Faster entity pushing |
+| `noItemSleep` | Resting dropped items |
+| `noParallelTnt` | TNT rays on several cores |
+| `noPathMemo` | Remembered mob paths |
+| `noHopperLookup` | Faster search for dropped items near hoppers (only with Lithium) |
 
 ## Build
 

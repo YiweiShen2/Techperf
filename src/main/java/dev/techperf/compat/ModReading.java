@@ -147,11 +147,35 @@ public final class ModReading {
                 turns.add(e.getKey());
             } catch (Exception x) { Verify.LOG.info("[techperf] dimension threading: {} has changed: {}", e.getKey(), x.toString()); }
         });
+        boolean collective = false;
+        if (FabricLoader.getInstance().isModLoaded("collective")) try { r = collective(r); collective = true; }
+        catch (Throwable t) { Verify.LOG.warn("[techperf] dimension threading: could not read Collective", t); }
         if (!r.classes().isEmpty()) {
-            try { r = install(r); guardsIn = true; }
+            try { r = install(r); guardsIn = true; if (collective) turns.add("collective"); }
             catch (Throwable t) { Verify.LOG.warn("[techperf] dimension threading: could not add the guards for other mods", t); }
         }
         reader = CompletableFuture.completedFuture(new StateScan.Result(r.problems(), r.guarded(), r.risky(), Map.of()));
+    }
+
+    /** Adds the waits for Collective's shared tables, in Collective and in the mods built on it. */
+    private static StateScan.Result collective(StateScan.Result r) throws IOException {
+        Map<String, byte[]> all = new HashMap<>(r.classes());
+        int before = all.size();
+        for (ModContainer m : FabricLoader.getInstance().getAllMods()) {
+            String id = m.getMetadata().getId();
+            if (!id.equals("collective") && m.getMetadata().getDependencies().stream().noneMatch(d -> d.getModId().equals("collective"))) continue;
+            for (Path root : m.getRootPaths()) try (java.util.stream.Stream<Path> files = Files.walk(root)) {
+                for (Path p : (Iterable<Path>) files::iterator) {
+                    String n = root.relativize(p).toString();
+                    if (!n.endsWith(".class") || n.contains("forge/")) continue;
+                    String name = n.substring(0, n.length() - 6).replace('/', '.');
+                    byte[] b = all.get(name), g = StateScan.guardCollective(b != null ? b : Files.readAllBytes(p), id);
+                    if (g != null) all.put(name, g);
+                }
+            }
+        }
+        Verify.LOG.info("[techperf] dimension threading: Collective's shared tables wait for their turn ({} more classes)", all.size() - before);
+        return new StateScan.Result(r.problems(), r.guarded(), r.risky(), all);
     }
 
     /**
@@ -189,9 +213,13 @@ public final class ModReading {
         Map<String, byte[]> old = (Map<String, byte[]>) f.get(t), all = new HashMap<>(old);
         for (Map.Entry<String, byte[]> e : classes.entrySet()) if (all.putIfAbsent(e.getKey(), e.getValue()) != null) throw new IllegalStateException(e.getKey() + " is already changed by the loader");
         f.set(t, all);
-        // Ask the way the class loader and Mixin do.
-        String one = classes.isEmpty() ? null : classes.keySet().iterator().next();
-        if (one != null && l.getClassByteArray(one, true) != classes.get(one)) { f.set(t, old); throw new IllegalStateException("the loader does not use it"); }
+        // Ask the way the class loader and Mixin do. The loader may still change our version (access, client-only parts).
+        for (String one : classes.keySet()) {
+            byte[] b = l.getClassByteArray(one, true);
+            if (b == null) continue;
+            if (StateScan.modOf(b).equals("?")) { f.set(t, old); throw new IllegalStateException("the loader does not use it"); }
+            break;
+        }
         return new StateScan.Result(r.problems(), r.guarded(), risky, Map.of());
     }
 

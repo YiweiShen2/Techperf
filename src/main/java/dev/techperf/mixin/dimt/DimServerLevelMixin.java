@@ -30,15 +30,39 @@ public abstract class DimServerLevelMixin implements DimThreads.LevelHooks {
     /**
      * 26.4: weather and clocks are server-wide. A level other than the first writes them at the start of its tick
      * only if it can have weather (it then advances the shared weather) or if enough of its players are asleep (it then
-     * moves the shared clock to morning and may reset the weather).
+     * moves the shared clock to morning and may reset the weather). The first level has done both before lanes start.
      */
-    @Override public String techperf$writesServerState() {
+    @Override public String techperf$writesServerState(int weatherLevels) {
         ServerLevel self = (ServerLevel) (Object) this;
-        if (self.canHaveWeather()) return "sharedWeather";
+        if (self.canHaveWeather() && !techperf$weatherOnlyCounts(self, weatherLevels)) return "sharedWeather";
         int pct = self.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.PLAYERS_SLEEPING_PERCENTAGE);
         if (this.sleepStatus.areEnoughSleeping(pct) && this.sleepStatus.areEnoughDeepSleeping(pct, this.players)) return "sleepSkip";
         return null;
     }
+    @Override public boolean techperf$hasWeather() { return ((ServerLevel) (Object) this).canHaveWeather(); }
+
+    /**
+     * True when advancing the weather this tick only counts its timers down: no level gets one to zero, the rain and
+     * thunder of this level are not fading in or out, and so nothing is sent, drawn at random or seen by another level.
+     * The count is the same whichever level goes first.
+     */
+    @Unique private static boolean techperf$weatherOnlyCounts(ServerLevel l, int levels) {
+        var w = l.getWeatherData();
+        boolean rain = w.isRaining(), thunder = w.isThundering();
+        DimWeatherAccessor a = (DimWeatherAccessor) l;
+        float r = rain ? 1.0F : 0.0F, t = thunder ? 1.0F : 0.0F;
+        if (a.techperf$rain() != r || a.techperf$rainBefore() != r || a.techperf$thunder() != t || a.techperf$thunderBefore() != t) return false;
+        if (!l.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.ADVANCE_WEATHER)) return true;
+        if (w.getClearWeatherTime() > 0) return w.getClearWeatherTime() > levels && !rain && !thunder;
+        return w.getThunderTime() > levels && w.getRainTime() > levels;
+    }
+
+    @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method = "advanceWeatherCycle")
+    private void techperf$oneAtATime(com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
+        if (!DimThreads.concurrentPhase) { original.call(); return; }
+        synchronized (DimThreads.WEATHER) { original.call(); }
+    }
+
     @Unique private final java.util.Set<net.minecraft.world.level.block.entity.BlockEntity> techperf$commandBlockSet =
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 

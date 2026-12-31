@@ -71,7 +71,7 @@
     "dimt.DimPacketSendMixin",
     "dimt.DimLevelMixin",
     "dimt.DimChunkCacheMixin",
-    "dimt.DimServerLevelMixin", "dimt.DimLocalCommandBlockMixin", "dimt.DimAdminBroadcastMixin",
+    "dimt.DimServerLevelMixin", "dimt.DimWeatherAccessor", "dimt.DimLocalCommandBlockMixin", "dimt.DimAdminBroadcastMixin",
     "dimt.DimEntityMixin",
     "dimt.DimEntityIdMixin",
     "dimt.DimCommandsMixin",

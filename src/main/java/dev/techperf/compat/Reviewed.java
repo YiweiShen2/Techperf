@@ -32,6 +32,20 @@ public final class Reviewed {
             // Puzzles Lib notes on the block a player breaks that its experience is to be collected, and reads that for every block that drops experience.
             "puzzleslib", Set.of("fuzs/puzzleslib/fabric/mixin/BlockFabricMixin"));
 
+    /**
+     * Collective's shared tables that change while dimensions tick (its class name after collective_common_fabric/, then
+     * the field). Collective and every mod built on it wait for the dimension's turn right before they use one. Its other
+     * static fields are settings and lists filled at start-up.
+     */
+    public static final Set<String> COLLECTIVE_FIELDS = Set.of(
+            "data/GlobalCaches.cachedBlockEntities", "data/GlobalCaches.cachedPlayerHeadsMap", "data/GlobalCaches.cachedGameProfileMap",
+            "data/GlobalCaches.cachedPlayerNamesMap", "data/GlobalCaches.cachedPlayerUUIDsMap", "data/GlobalCaches.unlockableRecipesByIngredient",
+            "data/GlobalCaches.unlockableRecipesSource", "data/GlobalVariables.random", "data/GlobalVariables.entityDropStacks",
+            "data/GlobalVariables.entityPlayerKillDropStacks", "data/GlobalVariables.entitydrops",
+            "features/PlayerPlacedBlocksFeature.loadedRegions", "features/PlayerPlacedBlocksFeature.brokenBlockPositions",
+            "functions/BlockPosFunctions.blockSearchSteps", "functions/BlockPosFunctions.materialSearchSteps", "functions/BlockPosFunctions.tagSearchSteps",
+            "fakeplayer/FakePlayerFactory.fakePlayers");
+
     /** Whole mods read by hand: what they keep is per dimension, per entity, or a setting that only commands, reloads and start-up change. */
     public static final Set<String> MODS = Set.of(
             // One wire handler per level. Commands switch it on and off.

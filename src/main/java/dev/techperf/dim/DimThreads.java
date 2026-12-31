@@ -124,7 +124,9 @@ public final class DimThreads {
         /** Loaded command blocks whose command may reach outside this level (see {@link #isLocalCommand}). */
         int techperf$nonLocalCommandBlocks();
         /** Why this level writes server-wide state (weather, clocks) at the start of its tick, or null. */
-        String techperf$writesServerState();
+        /** weatherLevels: how many levels after the first advance the shared weather this tick. */
+        String techperf$writesServerState(int weatherLevels);
+        boolean techperf$hasWeather();
         void techperf$trackCommandBlock(net.minecraft.world.level.block.entity.BlockEntity be, boolean add);
         java.util.List<net.minecraft.world.level.block.entity.BlockEntity> techperf$commandBlockList();
         /** Held by the owner while it changes the entity lookup and by other threads while they read it. */
@@ -372,6 +374,8 @@ public final class DimThreads {
     }
 
     /** Set while a command block runs a level-local command in the level its thread is ticking. */
+    /** Held while a level counts the server-wide weather timers down. */
+    public static final Object WEATHER = new Object();
     static final ThreadLocal<Boolean> LOCAL_RUN = new ThreadLocal<>();
     public static long localCmdRuns;
     /** BaseCommandBlock.performCommand: true if this run is level-local (the caller must call {@link #endLocalCommand}). */
@@ -472,8 +476,10 @@ public final class DimThreads {
         int n = order.length;
         // A level that writes server-wide weather or clock state at the start of its tick must run after every earlier
         // level, and every later level must run after it, so it and all later levels tick in order.
+        int weather = 0;
+        for (int a = 1; a < n; a++) if (((LevelHooks) order[a]).techperf$hasWeather()) weather++;
         for (int a = 1; a < n; a++) {
-            String w = ((LevelHooks) order[a]).techperf$writesServerState();
+            String w = ((LevelHooks) order[a]).techperf$writesServerState(weather);
             if (w != null) { for (int i = a; i < n; i++) if (whys[i] == null) whys[i] = w; break; }
         }
         for (int a = 0; a < n - 1; a++) {
