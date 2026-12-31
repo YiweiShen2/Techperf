@@ -1,0 +1,14 @@
+plugins { id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' }
+version = '0.8.0-w+26.4.1'
+group = 'dev.techperf'
+base { archivesName = 'techperf' }
+repositories { maven { url = 'https://maven.fabricmc.net/' } }
+dependencies {
+  minecraft 'com.mojang:minecraft:26.4.1'
+  implementation 'net.fabricmc:fabric-loader:0.20.1'
+  compileOnly files('libs/lithium.jar')
+  compileOnly files('libs/arcade-event-registry.jar', 'libs/arcade-events-server.jar', 'libs/arcade-replay.jar')
+}
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+tasks.withType(JavaCompile).configureEach { it.options.release = 25 }
+processResources { inputs.property 'version', project.version; inputs.property 'mcver', '26.4.1'; filesMatching('fabric.mod.json') { expand 'version': project.version, 'mcver': '26.4.1' } }

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "techperf",
+  "version": "${version}",
+  "name": "TechPerf",
+  "description": "Vanilla-identical mob AI and farm optimizations for technical servers.",
+  "license": "LGPL-3.0-only",
+  "environment": "*",
+  "mixins": ["techperf.mixins.json"],
+  "depends": { "fabricloader": ">=0.16", "minecraft": "${mcver}" }
+}

@@ -1,0 +1,23 @@
+package dev.techperf.mixin.tags;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.techperf.tags.StateTagBits;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+/** Climbable tag check in LivingEntity.onClimbable reads StateTagBits. */
+@Mixin(LivingEntity.class)
+public abstract class LivingTagBitsMixin {
+    @WrapOperation(method = "onClimbable", require = 0, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/block/state/BlockState;is(Lnet/minecraft/tags/TagKey;)Z"))
+    private boolean techperf$bits(BlockState s, TagKey<Block> tag, Operation<Boolean> original) {
+        int bit;
+        if (!StateTagBits.ENABLED || (bit = StateTagBits.bitOf(tag)) == 0) return original.call(s, tag);
+        return StateTagBits.is(s, bit, tag);
+    }
+}

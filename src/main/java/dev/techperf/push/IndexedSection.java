@@ -1,0 +1,8 @@
+package dev.techperf.push;
+
+public interface IndexedSection {
+    SectionIndex techperf$sectionIndex();
+    /** Builds the grid from the current storage if the section is crowded. @return true when the grid is usable */
+    boolean techperf$ensureIndex(int threshold);
+    Iterable<?> techperf$storage();
+}
