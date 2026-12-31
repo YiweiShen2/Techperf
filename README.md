@@ -34,4 +34,6 @@ Needs Java 25 and Gradle. Put the jars listed in `libs/README.md` in `libs`, the
 
 ## License
 
-LGPL-3.0-only, see `LICENSE` and `licenses/GPL-3.0.txt`.
+Copyright (c) 2026 YiweiShen2. TechPerf is open source under LGPL-3.0-only, with no warranty. You may use, share and change it, as long as you keep the credit, mark your changes, and publish the source of a changed version that you share under the same license. The name TechPerf stays with this project. See [`NOTICE.md`](NOTICE.md) and [`LICENSE`](LICENSE).
+
+Official versions come only from this repository. Only the owner changes it, see [`CONTRIBUTING.md`](CONTRIBUTING.md).

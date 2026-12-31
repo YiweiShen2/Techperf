@@ -12,3 +12,4 @@ dependencies {
 java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
 tasks.withType(JavaCompile).configureEach { it.options.release = 25 }
 processResources { inputs.property 'version', project.version; inputs.property 'mcver', '26.4.1'; filesMatching('fabric.mod.json') { expand 'version': project.version, 'mcver': '26.4.1' } }
+jar { from('LICENSE', 'NOTICE.md'); from('licenses') { into 'licenses' } }
